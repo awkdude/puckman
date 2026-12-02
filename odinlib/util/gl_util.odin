@@ -1,10 +1,14 @@
 package util
 
+// TODO: maybe move these in gfx package
+
 import "core:os"
+import "core:time"
 import "core:log"
 import "core:strings"
 import "core:math/linalg"
 import gl "vendor:OpenGL"
+import "base:runtime"
 
 default_shader_program_2d, default_shader_program_3d: Maybe(u32)
 
@@ -27,7 +31,23 @@ Source_Shader :: struct {
     program: u32,
     use_2d_default: bool,
     userdata: rawptr,
+    last_modify_times: [Shader_Type]time.Time,
     on_update_proc: proc(program: u32, userdata: rawptr),
+}
+
+@(deprecated="use gfx version")
+check_source_shader_update :: proc(src_shader: ^Source_Shader) -> Shader_Error {
+    vertex_modify_time, v_err := os.modification_time_by_path(src_shader.vertex_source_path)
+    if v_err != nil do return .File_Not_Found
+    fragment_modify_time, f_err := os.modification_time_by_path(src_shader.fragment_source_path)
+    if f_err != nil do return .File_Not_Found
+
+    if time.diff(src_shader.last_modify_times[.Vertex], vertex_modify_time) > 0 ||
+        time.diff(src_shader.last_modify_times[.Fragment], fragment_modify_time) > 0
+    {
+        return source_shader_update(src_shader)
+    }
+    return nil
 }
 
 source_shader_update :: proc(src_shader: ^Source_Shader) -> Shader_Error {
@@ -48,6 +68,8 @@ source_shader_update :: proc(src_shader: ^Source_Shader) -> Shader_Error {
         if src_shader.program != 0 && gl.IsProgram(src_shader.program) {
             gl.DeleteProgram(src_shader.program)
             src_shader.program = 0
+            src_shader.last_modify_times[.Vertex], _ = os.modification_time_by_path(src_shader.vertex_source_path)
+            src_shader.last_modify_times[.Fragment], _ = os.modification_time_by_path(src_shader.fragment_source_path)
         }
         src_shader.program = new_program
         if src_shader.on_update_proc != nil {
@@ -172,11 +194,13 @@ compile_shader :: proc(type: Shader_Type, source: string) -> (u32, Shader_Error)
     gl.GetShaderiv(shader, gl.COMPILE_STATUS, &success)
     info_log: [512]u8
     if success == 0 {
-        gl.GetShaderInfoLog(shader, size_of(info_log), nil, raw_data(info_log[:]))
+        info_log_len: i32
+        gl.GetShaderInfoLog(shader, size_of(info_log), &info_log_len, raw_data(info_log[:]))
+        log.debug(info_log_len)
         log.errorf(
-            "%v shader: %v",
+            "(%v shader)%v",
             shader_str,
-            transmute(string)info_log[:]
+            transmute(string)info_log[:info_log_len]
         )
         return 0, .Compile_Error
     }
@@ -184,13 +208,13 @@ compile_shader :: proc(type: Shader_Type, source: string) -> (u32, Shader_Error)
 // }}}
 }
 
-@(private)
-location :: #force_inline proc(shader: u32, name: string) -> i32 {
-    return gl.GetUniformLocation(shader, strings.unsafe_string_to_cstring(name))
+@(private="file")
+location :: #force_inline proc(shader: u32, name: cstring) -> i32 {
+    return gl.GetUniformLocation(shader, name) 
 }
 
 // shader uniform procs {{{
-shader_uniform_int :: #force_inline proc(shader: u32, name: string, #any_int v: i32) {
+shader_uniform_int :: #force_inline proc(shader: u32, name: cstring, #any_int v: i32) {
     gl.Uniform1i(location(shader, name), v)
 }
 
@@ -200,44 +224,44 @@ shader_uniform_int :: #force_inline proc(shader: u32, name: string, #any_int v: 
 // }
 
 @(private)
-shader_uniform_ivec :: #force_inline proc(shader: u32, name: string, v: []i32) {
+shader_uniform_ivec :: #force_inline proc(shader: u32, name: cstring, v: []i32) {
     gl.Uniform1iv(location(shader, name), cast(i32)len(v), raw_data(v))
 }
 
 @(private)
-shader_uniform_float :: #force_inline proc(shader: u32, name: string, v: f32) {
+shader_uniform_float :: #force_inline proc(shader: u32, name: cstring, v: f32) {
     gl.Uniform1f(location(shader, name), v)
 }
 
 @(private)
-shader_uniform_vec3 :: #force_inline proc(shader: u32, name: string, v: [3]f32) {
+shader_uniform_vec3 :: #force_inline proc(shader: u32, name: cstring, v: [3]f32) {
     v := v
     gl.Uniform3fv(location(shader, name), 1, raw_data(v[:]))
 }
 
 @(private)
-shader_uniform_vec4 :: #force_inline proc(shader: u32, name: string, v: [4]f32) {
+shader_uniform_vec4 :: #force_inline proc(shader: u32, name: cstring, v: [4]f32) {
     v := v
     gl.Uniform4fv(location(shader, name), 1, raw_data(v[:]))
 }
 
 @(private)
-shader_uniform_mat3 :: #force_inline proc(shader: u32, name: string, m: ^matrix[3, 3]f32) {
+shader_uniform_mat3 :: #force_inline proc(shader: u32, name: cstring, m: ^matrix[3, 3]f32) {
     gl.UniformMatrix3fv(
         location(shader, name),
         1,
         false,
-        linalg.matrix_to_ptr(m)
+        transmute(^f32)m
     )
 }
 
 @(private)
-shader_uniform_mat4 :: #force_inline proc(shader: u32, name: string, m: ^matrix[4, 4]f32) {
+shader_uniform_mat4 :: #force_inline proc(shader: u32, name: cstring, m: ^matrix[4, 4]f32) {
     gl.UniformMatrix4fv(
         location(shader, name),
         1,
         false,
-        linalg.matrix_to_ptr(m)
+        transmute(^f32)m
     )
 }
 // }}}
@@ -286,39 +310,11 @@ get_default_program_3d :: proc() -> u32 {
     return program
 }
 
-default_vertex_shader_2d := `
-#version 330 core
+default_vertex_shader_2d := "#version 330 core\n layout (location = 0) in vec2 a_pos; uniform mat4 u_proj; void main() { gl_Position = u_proj * vec4(a_pos, 1.0); }"
 
-layout (location = 0) in vec2 a_pos;
+default_vertex_shader_3d := "#version 330 core\nlayout (location = 0) in vec3 a_pos; uniform mat4 u_proj, u_view, u_model; void main() { gl_Position = u_proj * u_view * u_model * vec4(a_pos, 1.0); } "
 
-uniform mat4 u_proj;
-
-void main() {
-    gl_Position = u_proj * vec4(a_pos, 1.0);
-}
-`
-
-default_vertex_shader_3d := `
-#version 330 core
-
-layout (location = 0) in vec3 a_pos;
-
-uniform mat4 u_proj, u_view, u_model;
-
-void main() {
-    gl_Position = u_proj * u_view * u_model * vec4(a_pos, 1.0);
-}
-`
-
-default_fragment_shader := `
-#version 330 core
-
-out vec4 frag_color;
-
-void main() {
-    frag_color = vec4(1.0);
-}
-`
+default_fragment_shader := "#version 330 core\nout vec4 frag_color;void main() {frag_color = vec4(1.0);}"
 // }}}
 
 Texture_Options :: struct {
@@ -336,6 +332,9 @@ create_texture_from_pixmap :: proc(
     gl.GenTextures(1, &tex_id)
     gl.BindTexture(gl.TEXTURE_2D, tex_id)
     gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    if pixmap.pitch != pixmap.w*pixmap.format.bytes_per_pixel {
+        gl.PixelStorei(gl.UNPACK_ROW_LENGTH, pixmap.pitch/pixmap.format.bytes_per_pixel)
+    }
     tex_format: i32
     pixmap_format: u32
     if pixmap.format.bytes_per_pixel == 1 {
@@ -343,12 +342,19 @@ create_texture_from_pixmap :: proc(
         pixmap_format = gl.RED
     } else if pixmap.format.bytes_per_pixel == 4 {
         tex_format = gl.RGBA8
-        pixmap_format = gl.BGRA
+        switch pixmap.format.layout { 
+        case {r=16,g=8,b=0,a=24}:
+            pixmap_format = gl.BGRA
+        case {r=24,g=16,b=8,a=0}:
+            pixmap_format = gl.RGBA
+        case:
+            panic("Unsupported pixel layout!")
+        }
     } else {
         log.panicf("Invalid BPP provided (%v)", pixmap.format.bytes_per_pixel)
     }
-    min_filter := cast(i32)(gl.LINEAR if tex_options.min_filter_linear else gl.NEAREST)
-    max_filter := cast(i32)(gl.LINEAR if tex_options.max_filter_linear else gl.NEAREST)
+    min_filter := (i32)(gl.LINEAR if tex_options.min_filter_linear else gl.NEAREST)
+    max_filter := (i32)(gl.LINEAR if tex_options.max_filter_linear else gl.NEAREST)
     gl.TexImage2D(
         gl.TEXTURE_2D,
         0,
@@ -368,16 +374,19 @@ create_texture_from_pixmap :: proc(
         gl.GenerateMipmap(gl.TEXTURE_2D)
     }
     gl.BindTexture(gl.TEXTURE_2D, 0)
+    // Restore defaults so later uploads aren't affected
+    gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)
+    gl.PixelStorei(gl.UNPACK_ALIGNMENT, 4)
     return tex_id, true
 // }}}
 }
 
 
-projection_mat_from_window_size :: proc "contextless" (window_size: vec2) -> mat4 {
+projection_matrix_from_window_dims :: proc "contextless" (window_dims: vec2) -> mat4 {
     return linalg.matrix_ortho3d(
         0.0,
-        cast(f32)window_size.x,
-        cast(f32)window_size.y,
+        cast(f32)window_dims.x,
+        cast(f32)window_dims.y,
         0.0,
         -1.0,
         1.0

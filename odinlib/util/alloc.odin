@@ -17,6 +17,7 @@ CC_MAGENTA :: "\x1B[35m"
 CC_CYAN    :: "\x1B[36m"
 CC_WHITE   :: "\x1B[37m"
 
+// Wrapping allocator that logs memory operations
 Logging_Allocator :: struct {
     backing: runtime.Allocator,
     is_temp: bool,
@@ -43,7 +44,8 @@ logging_allocator_proc :: proc(
         old_size,
         loc
     ) or_return
-    if mode == .Alloc {
+    #partial switch mode {
+    case .Alloc :
         log.debugf(
             CC_CYAN + "[ALLOC] --- " + CC_NORMAL +
             "[%v] [%v:%v:%v()] %M -> %p",
@@ -54,7 +56,7 @@ logging_allocator_proc :: proc(
             size,
             raw_data(alloc_mem)
         )
-    } else if mode == .Free {
+    case .Free:
         log.debugf(
             CC_MAGENTA + "[FREED] --- " + CC_NORMAL +
             "[%v] [%v:%v:%v()] %p",
@@ -67,6 +69,7 @@ logging_allocator_proc :: proc(
     }
     return alloc_mem, alloc_err
 }
+
 logging_allocator_init :: proc(
     log_alloc: ^Logging_Allocator, 
     backing_allocator: runtime.Allocator) 

@@ -10,11 +10,19 @@ import "base:runtime"
 
 Keyboard_State :: [32]u8
 
+Modifier_Key :: enum {
+    Shift,
+    Control,
+    Alt,
+}
+
 // Used to represent color using RGBA, 8 bits per channel.
 // Must be converted to ColorU32 when drawing on framebuffer.
 Color4b :: [4]u8
 
 Input_State :: struct {
+    // If double buffering input, set current input to old input after swap
+    // These only change on event
     using persistent: struct {
         keyboard: Keyboard_State,
         mouse_position: vec2,
@@ -24,7 +32,9 @@ Input_State :: struct {
     using transient: struct {
         keys_pressed, keys_released: Keyboard_State,
         mouse_wheel_delta, mouse_delta: vec2,
+        mouse_buttons_pressed, mouse_buttons_released: bit_set[Mouse_Button],
         buttons_pressed, buttons_released: bit_set[Gamepad_Button],
+        touchpad_delta: [2]Maybe(vec2f),
     },
     gamepad: Gamepad_State,
 }
@@ -80,8 +90,10 @@ set_input_state_from_event :: proc "contextless" (
 	case .Mouse_Button:
 		if event.mouse_button.pressed {
 			input.mouse_buttons += {event.mouse_button.button}
+            input.mouse_buttons_pressed += {event.mouse_button.button}
 		} else {
 			input.mouse_buttons -= {event.mouse_button.button}
+            input.mouse_buttons_released += {event.mouse_button.button}
 		}
 	case .Mouse_Wheel:
 		input.mouse_wheel_delta += event.vec2
@@ -93,7 +105,7 @@ set_input_state_from_event :: proc "contextless" (
 Pixmap :: struct #all_or_none {
     pixels: rawptr,
     w, h: i32,
-    // bytes in row of pixels
+    // number of bytes in a row of pixels
     pitch: i32,
     format: Pixel_Format,
 }
@@ -104,18 +116,17 @@ make_pixmap :: proc(
     format: Pixel_Format,
     allocator := context.allocator) -> (Pixmap, bool) #optional_ok
 {
-    ROW_ALIGNMENT :: 16
+    ROW_ALIGNMENT :: 4
 	assert(format.bytes_per_pixel == 1 || format.bytes_per_pixel == 4)
 	pitch := w*format.bytes_per_pixel
-	mod_align := pitch % ROW_ALIGNMENT
-	if mod_align != 0 {
-		pitch += ROW_ALIGNMENT - mod_align
-	}
-    pixels, err := mem.alloc(
-    	cast(int)(pitch * h),
-     	alignment=ROW_ALIGNMENT,
-      	allocator=allocator
-    )
+    // Overall, I think making pitch aligned is pointless so I'll just weed this out for now
+    when false {
+        mod_align := pitch % ROW_ALIGNMENT
+        if mod_align != 0 {
+            pitch += ROW_ALIGNMENT - mod_align
+        }
+    }
+    pixels, err := mem.alloc((int)(pitch * h), allocator=allocator)
     return Pixmap {
         pixels=pixels,
         w=w,
@@ -125,6 +136,7 @@ make_pixmap :: proc(
     }, err == nil
 }
 
+// Defines the pixel layout and number of bytes per pixel
 Pixel_Format :: struct {
 	using layout: Pixel_Layout,
 	bytes_per_pixel: i32,
@@ -145,6 +157,11 @@ DEFAULT_PIXEL_LAYOUT :: Pixel_Layout {
     g=8,
     b=0,
     a=24,
+}
+
+DEFAULT_PIXEL_FORMAT :: Pixel_Format {
+    layout=DEFAULT_PIXEL_LAYOUT,
+    bytes_per_pixel=4,
 }
 
 pack_color_4b :: #force_inline proc "contextless" (
@@ -206,10 +223,10 @@ unpack_color_4f :: proc "contextless" (
 	format: Pixel_Format) -> Color4f
 {
     color4f: Color4f = {
-        (cast(f32)((color >> format.r) & 0xff) / 255.0),
-        (cast(f32)((color >> format.g) & 0xff) / 255.0),
-        (cast(f32)((color >> format.b) & 0xff) / 255.0),
-        (cast(f32)((color >> format.a) & 0xff) / 255.0),
+        ((f32)((color >> format.r) & 0xff) / 255.0),
+        ((f32)((color >> format.g) & 0xff) / 255.0),
+        ((f32)((color >> format.b) & 0xff) / 255.0),
+        ((f32)((color >> format.a) & 0xff) / 255.0),
     }
     return color4f
 }

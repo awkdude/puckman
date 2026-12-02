@@ -43,6 +43,17 @@ Gamepad_Axis :: enum i32 {
     TRIGGER_RIGHT,
 }
 
+Gamepad_Touchpad :: struct {
+    x, y, pressure: f32,
+    down: bool,
+}
+
+// TODO: rename this!
+Handside :: enum {
+    Left, 
+    Right,
+}
+
 Gamepad_State_Buttons :: bit_set[Gamepad_Button; u32]
 Gamepad_State_Hats :: bit_set[Gamepad_Hat; u32]
 
@@ -50,4 +61,8 @@ Gamepad_State :: struct {
     buttons: Gamepad_State_Buttons,
     hat: Gamepad_State_Hats,
     axes: [Gamepad_Axis]f32,
+    // accomodates Steam Controller
+    touchpads: [Handside]Gamepad_Touchpad,
+    gyroscope, accelerometer: [3]f32,
 }
+
