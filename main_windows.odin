@@ -269,7 +269,6 @@ main :: proc() {
     update_framebuffer_win32()
     eng_ok := eng_init(Engine_Init{
         // gl_set_proc_address=win.gl_set_proc_address,
-        set_gamepad_rumble_proc=set_gamepad_rumble_xinput,
         platform_command_proc=handle_platform_command_win,
         get_window_dpi = proc() -> i32 {
             return cast(i32)win.GetDpiForWindow(window_handle)
@@ -359,14 +358,11 @@ main :: proc() {
             window_handle,
             &client_rect
         )
-        gamepad_state, is_connected := get_gamepad_state_xinput()
         eng_update := Engine_Update{
-                window_dims={
+            window_dims={
                 client_rect.right-client_rect.left,
                 client_rect.bottom-client_rect.top,
             },
-            gamepad_state=gamepad_state,
-            is_gamepad_connected=is_connected,
             framebuffer=framebuffer_pixmap,
         }
         if !eng_update_render(eng_update) do return

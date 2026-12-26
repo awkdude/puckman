@@ -15,22 +15,11 @@ import "core:sync"
 import "core:math/bits"
 import stbtt "vendor:stb/truetype"
 import stbi "vendor:stb/image"
+import sdl "vendor:sdl3"
 
 Sim_Tick :: int
 
 vec2f :: util.vec2f
-color_cyan_4b :: Color4b {0, 0xff, 0xff, 0xff}
-color_yellow_4b :: Color4b {0xff, 0xff, 0x00, 0xff}
-color_green_4b :: Color4b {0, 0xff, 0, 0xff}
-color_blue_4b :: Color4b {0, 0x00, 0xff, 0xff}
-color_red_4b :: Color4b {0xff, 0, 0, 0xff}
-color_grey_4b :: Color4b {0x7f, 0x7f, 0x7f, 0xff}
-color_white_4b :: Color4b {0xff, 0xff, 0xff, 0xff}
-color_black_4b :: Color4b {0x00, 0x00, 0x00, 0xff}
-color_purple_4b :: Color4b {0xb0, 0x00, 0xff, 0xff}
-color_brown_4b :: Color4b{0x8f, 0x51, 0x29, 0xff}
-color_tortilla_4b :: Color4b{0x99, 0x79, 0x50, 0xff}
-color_lemon_4b :: Color4b {0xef, 0xfd, 0x5f, 0xff}
 
 PLATFORM_BACKEND :: #config(BACKEND, "native")
 
@@ -53,7 +42,6 @@ MAX_FRAMEBUFFER_SCALE: i32 : 4
 // Struct to initialize the game
 Engine_Init :: struct #all_or_none {
     // gl_set_proc_address=win.gl_set_proc_address,
-    set_gamepad_rumble_proc: proc(weak, strong: f32),
     platform_command_proc: proc(_: util.Platform_Command),
     get_window_dpi: proc() -> i32,
     pixel_format: util.Pixel_Format
@@ -61,8 +49,6 @@ Engine_Init :: struct #all_or_none {
 
 Engine_Update :: struct #all_or_none {
 	window_dims: vec2,
-    gamepad_state: util.Gamepad_State,
-    is_gamepad_connected: bool,
     framebuffer: util.Pixmap,
 }
 
@@ -121,6 +107,7 @@ Engine_Context :: struct {
     attract_mode: bool,
     input_buffer: [4096]u8,
     quit_input_cpu_tick: time.Tick,
+    sdl_gamepad: ^sdl.Gamepad,
 }
 
 game: ^Engine_Context
@@ -281,8 +268,6 @@ eng_init :: proc(init_info: Engine_Init) -> bool {
         ']' = {19*CELL_SIZE, 48},
     }
 
-    // load_module()
-
     for arg in os.args {
         if arg == "-input" {
             // TODO:
@@ -384,7 +369,7 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
 		return false
 	}
 	game.update_info = update_info
-	game.input_state.gamepad = update_info.gamepad_state
+	game.input_state.gamepad = get_gamepad_state_sdl()
 
 	now := time.tick_now()
     diff := time.tick_diff(game.last_frame_cpu_tick, now)
@@ -395,32 +380,32 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
     // Clear rumble if it's time
     if rumble_end_cpu_tick, is_set := game.rumble_end_cpu_tick.?; is_set {
         if time.tick_diff(rumble_end_cpu_tick, game.last_frame_cpu_tick) > 0 {
-            game.init_info.set_gamepad_rumble_proc(0.0, 0.0)
+            set_gamepad_rumble_sdl(0.0, 0.0)
             game.rumble_end_cpu_tick = nil
         }
     }
 
     util.set_axes_buttons(game.input_state, 0.5, 0.5)
     update_user_input_direction()
-    if is_button_pressed(.BUMPER_LEFT) {
+    if button_is_pressed(.BUMPER_LEFT) {
         change_debug_mode(-1)
-    } else if is_button_pressed(.BUMPER_RIGHT) {
+    } else if button_is_pressed(.BUMPER_RIGHT) {
         change_debug_mode(1)
     }
-    if is_button_pressed(.TRIGGER_LEFT) {
+    if button_is_pressed(.TRIGGER_LEFT) {
         increment_scale(-1)
-    } else if is_button_pressed(.TRIGGER_RIGHT) {
+    } else if button_is_pressed(.TRIGGER_RIGHT) {
         increment_scale(1)
     }
     #partial switch game.state {
     case .Maze:
-        if is_button_pressed(.START) || is_key_pressed(util.KEY_ESCAPE) {
+        if button_is_pressed(.START) || key_is_pressed(util.KEY_ESCAPE) {
             game.paused = !game.paused
         }
-        if is_any_key_pressed(util.KEY_F4, util.KEY_F5)  {
+        if any_key_pressed(util.KEY_F4, util.KEY_F5)  {
             game.running = false
         }
-        if game.paused && (are_all_buttons_held({.SOUTH, .EAST}) || is_key_held(util.KEY_BACKSPACE))
+        if game.paused && (are_all_buttons_held({.SOUTH, .EAST}) || key_is_held(util.KEY_BACKSPACE))
         {
             if game.quit_input_cpu_tick == cast(time.Tick){} {
                 game.quit_input_cpu_tick = game.last_frame_cpu_tick
@@ -435,7 +420,7 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
             game.quit_input_cpu_tick = cast(time.Tick){}
         }
     case .Title: 
-        if is_button_pressed(.START) || is_any_key_pressed(util.KEY_RETURN, util.KEY_SPACE) 
+        if button_is_pressed(.START) || any_key_pressed(util.KEY_RETURN, util.KEY_SPACE) 
         {
             // TODO: start game
         }
@@ -468,13 +453,13 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
     draw_maze()
     draw_player()
     draw_ghosts()
-    rg_palette(1, color_white_4b)
+    rg_palette(1, COLOR4B_WHITE)
 
     // Blacken screen if paused or in Ready freeze
     sim_tick_diff := game.freeze_end_sim_tick - game.sim_ticks 
     if game.debug_mode != .Editor && (game.paused || game.freeze_type == .Ready && sim_tick_diff > READY_BLANK_TICK_DIFF_MIN)
     {
-        rg_clear(color_black_4b)
+        rg_clear(COLOR4B_BLACK)
         if game.paused && game.debug_mode != .Editor {
             draw_text("paused!", get_position_from_tile_coord({9,18}))
             draw_text("Hold  or backspace to quit", get_position_from_tile_coord({0,21}))
@@ -483,7 +468,7 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
             blit_sprite( .Small, south_offset, vec2{15*CELL_SIZE, 32})
             // East
             blit_sprite( .Small, south_offset+{4,-4}, vec2{15*CELL_SIZE, 32})
-            rg_palette(1, color_grey_4b)
+            rg_palette(1, COLOR4B_GREY)
             // North
             blit_sprite( .Small, south_offset+{0,-8}, vec2{15*CELL_SIZE, 32})
             // West
@@ -517,11 +502,11 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
 		update_editor()
 	}
     rg_to_output(fb_pixmap)
-    rg_clear(color_black_4b)
+    rg_clear(COLOR4B_BLACK)
     rg_texture(fb_pixmap)
     game.scaled_framebuffer_dims = vec2{
         math.clamp(
-            cast(i32)(cast(f32)game.update_info.framebuffer.h*0.7777),
+            (i32)(cast(f32)game.update_info.framebuffer.h*0.7777),
             0,
             game.update_info.framebuffer.w,
         ),
@@ -530,7 +515,7 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
     game.dbgtext.origin = cast(vec2f)vec2{game.scaled_framebuffer_dims.x, 0}
     game.dbgtext.scale = 2
     dbgtext_scroll_delta := (f32)(-game.input_state.mouse_wheel_delta.y*CELL_SIZE*2)
-    if game.update_info.is_gamepad_connected {
+    if game.sdl_gamepad != nil {
         right_y := game.input_state.gamepad.axes[.RIGHT_Y]
         if math.abs(right_y) > 0.2 {
             dbgtext_scroll_delta += game.input_state.gamepad.axes[.RIGHT_Y]*5.0
@@ -549,7 +534,7 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
     dbgtext_print("Ghost state:", game.ghost_global_mode)
     dbgtext_print("Ghost mode switch rem:", game.mode_switch_sim_ticks_remaining)
     dbgtext_print("Ghost mode switch idx:", game.ghost_mode_switch_interval_index)
-    dbgtext_printf("Player pos: %.01f", game.player.position, color=color_yellow_4b)
+    dbgtext_printf("Player pos: %.01f", game.player.position, color=COLOR4B_YELLOW)
     dbgtext_printf("Blinky pos: %.01f", game.ghosts[.Blinky].position, color=GHOST_COLORS[.Blinky])
     dbgtext_printf("Pinky pos: %.01f", game.ghosts[.Pinky].position, color=GHOST_COLORS[.Pinky])
     dbgtext_printf("Inky pos: %.01f", game.ghosts[.Inky].position, color=GHOST_COLORS[.Inky])
@@ -558,10 +543,10 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
     dbgtext_print("Pinky mode:", game.ghosts[.Pinky].mode, color=GHOST_COLORS[.Pinky])
     dbgtext_print("Inky mode:", game.ghosts[.Inky].mode, color=GHOST_COLORS[.Inky])
     dbgtext_print("Clyde mode:", game.ghosts[.Clyde].mode, color=GHOST_COLORS[.Clyde])
-    dbgtext_print("Blinky leave rem:", game.ghosts[.Blinky].leave_remaining_sim_ticks , color=GHOST_COLORS[.Blinky])
-    dbgtext_print("Pinky leave rem:",  game.ghosts[.Pinky].leave_remaining_sim_ticks  , color=GHOST_COLORS[.Pinky])
-    dbgtext_print("Inky leave rem:",   game.ghosts[.Inky].leave_remaining_sim_ticks   , color=GHOST_COLORS[.Inky])
-    dbgtext_print("Clyde leave rem:",  game.ghosts[.Clyde].leave_remaining_sim_ticks  , color=GHOST_COLORS[.Clyde])
+    dbgtext_print("Blinky leave rem:", game.ghosts[.Blinky].leave_remaining_sim_ticks, color=GHOST_COLORS[.Blinky])
+    dbgtext_print("Pinky leave rem:",  game.ghosts[.Pinky].leave_remaining_sim_ticks, color=GHOST_COLORS[.Pinky])
+    dbgtext_print("Inky leave rem:",   game.ghosts[.Inky].leave_remaining_sim_ticks, color=GHOST_COLORS[.Inky])
+    dbgtext_print("Clyde leave rem:",  game.ghosts[.Clyde].leave_remaining_sim_ticks, color=GHOST_COLORS[.Clyde])
     dbgtext_print("Ghost eat count:", game.ghost_eat_count)
     dbgtext_print("Level", game.level_count)
     dbgtext_print("Rumble rem:", game.rumble_end_sim_tick - game.sim_ticks)
@@ -576,7 +561,7 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
                	game.scaled_framebuffer_dims.y
       		},
            	cast(f32)CELL_SIZE * (cast(vec2f)game.scaled_framebuffer_dims / cast(vec2f)INTERN_FRAMEBUFFER_DIMS),
-            color_green
+            COLOR4F_GREEN
   		)
     } else {
     }
@@ -652,18 +637,18 @@ eng_handle_event :: proc(window_event: util.Window_Event) {
 
 draw_maze :: proc() {
     if game.state != .Maze do return
-    maze_color := color_blue_4b
+    maze_color := COLOR4B_BLUE
     // Flash maze if completed
     if game.freeze_type == .Clear_Maze2 {
         if util.blink_state(game.sim_ticks, SIM_UPDATE_HZ/2) == 1 {
-            maze_color = color_white_4b
+            maze_color = COLOR4B_WHITE
         }
     }
     rg_palette(1, maze_color)
     rg_begin_multithread()
     if game.debug_mode == .Grid {
     	for tile, i in game.tile_map {
-            tile_color := color_cyan_4b if tile in PASSABLE_TILES else color_grey_4b
+            tile_color := COLOR4B_CYAN if tile in PASSABLE_TILES else COLOR4B_GREY
 	    	if tile != .None && tile != .Unused {
 				pos := CELL_SIZE * get_tile_coord_from_tile_index(i)
 		        rg_fill_rect(
@@ -694,10 +679,10 @@ draw_maze :: proc() {
 	     	}
 	    }
         if game.freeze_type == .Ready {
-            rg_palette(1, color_yellow_4b)
+            rg_palette(1, COLOR4B_YELLOW)
             draw_text("Ready!", get_position_from_tile_coord({11, 20}))
         } else if game.freeze_type == .Game_Over {
-            rg_palette(1, color_red_4b)
+            rg_palette(1, COLOR4B_RED)
             draw_text("Game Over!", get_position_from_tile_coord({9, 20}))
         }
     }

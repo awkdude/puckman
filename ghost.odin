@@ -334,8 +334,8 @@ draw_ghosts :: proc() {
          		// Only flash when frightened time is reaches near limit
                 if game.frightened_sim_ticks_remaining <= GHOST_FRIGHTENED_TICK_DIFF && flash_state 
                 {
-		            rg_palette(1, color_white_4b)
-					rg_palette(2, color_red_4b)
+		            rg_palette(1, COLOR4B_WHITE)
+					rg_palette(2, COLOR4B_RED)
                 } else {
 		       		rg_palette(1, GHOST_FRIGHTENED_COLOR)
 					rg_palette(2, {238, 186, 161, 255})
@@ -356,7 +356,7 @@ draw_ghosts :: proc() {
             ghost_actor := &game.ghosts[ghost_index]
             color := ghost_color
             if ghost_actor.mode == .Frightened {
-                color = ghost_color if flash_state else color_grey_4b
+                color = ghost_color if flash_state else COLOR4B_GREY
             }
             rg_fill_rect(
                 Rect{

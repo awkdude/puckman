@@ -7,7 +7,7 @@ import "odinlib:util"
 
 NULL_CHAR_SRC_OFFSET :: vec2{160, 48}
 
-is_button_pressed :: #force_inline proc "contextless" (button: util.Gamepad_Button) -> bool 
+button_is_pressed :: #force_inline proc "contextless" (button: util.Gamepad_Button) -> bool 
 {
     return button not_in game.old_input_state.gamepad.buttons && button in game.input_state.gamepad.buttons
 }
@@ -17,15 +17,15 @@ are_all_buttons_held :: #force_inline proc "contextless"(buttons: util.Gamepad_S
     return buttons <= game.input_state.gamepad.buttons
 }
 
-is_key_pressed :: #force_inline proc "contextless" (keycode: u32) -> bool {
+key_is_pressed :: #force_inline proc "contextless" (keycode: u32) -> bool {
     return util.bit_test(game.input_state.keys_pressed[:], keycode)
 }
 
-is_key_held :: #force_inline proc "contextless" (keycode: u32) -> bool {
+key_is_held :: #force_inline proc "contextless" (keycode: u32) -> bool {
     return util.bit_test(game.input_state.keyboard[:], keycode)
 }
 
-is_any_key_pressed :: proc "contextless" (keycodes: ..u32) -> bool {
+any_key_pressed :: proc "contextless" (keycodes: ..u32) -> bool {
     for key in keycodes {
         if util.bit_test(game.input_state.keys_pressed[:], key) {
             return true
@@ -46,7 +46,7 @@ set_rumble :: proc(duration: time.Duration, strength: f32) {
             game.last_frame_cpu_tick,
             duration 
         )
-        game.init_info.set_gamepad_rumble_proc(strength, 0.0)
+        set_gamepad_rumble_sdl(strength, 0.0)
     }
 }
 

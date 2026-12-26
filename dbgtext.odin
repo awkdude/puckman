@@ -32,14 +32,14 @@ dbgtext_frame :: proc(dbgtext: ^Dbg_Text, output_dims: vec2, scroll_delta: vec2f
     dbgtext.prev_frame_content_height = 0
 }
 
-dbgtext_print :: proc(args: ..any, color: Color4b = color_white_4b) {
+dbgtext_print :: proc(args: ..any, color: Color4b = COLOR4B_WHITE) {
     rg_palette(1, color)
     buffer: [256]u8
     text_str := fmt.bprint(buffer[:], ..args)
     _dbgtext_push(text_str)
 }
 
-dbgtext_printf :: proc(fmt_str: string, args: ..any, color: Color4b = color_white_4b) {
+dbgtext_printf :: proc(fmt_str: string, args: ..any, color: Color4b = COLOR4B_WHITE) {
     rg_palette(1, color)
     buffer: [256]u8
     text_str := fmt.bprintf(buffer[:], fmt_str, ..args)

@@ -20,4 +20,4 @@ test:
 	odin test . --collection:odinlib=odinlib
 
 clean:
-	$(RM) *.obj *.pdb *.exe
+	$(RM) *.obj *.pdb* *.exe

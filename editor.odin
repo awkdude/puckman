@@ -38,7 +38,7 @@ update_editor :: proc() {
 	pos := get_position_from_tile_coord(game.editor.tile_placement_tile_coord)
 	rg_fill_rect(
 		Rect{0, bottom_margin_y, INTERN_FRAMEBUFFER_DIMS.x, PLAYER_SIZE},
-		color_grey_4b
+		COLOR4B_GREY,
 	)
 	if game.editor.mode == .Tile {
 		select_int := cast(int)game.editor.selected_tile
@@ -63,7 +63,7 @@ update_editor :: proc() {
             )
         }
 		draw_text("TILE: ", get_position_from_tile_coord({0, ROWS-1}))
-		rg_fill_rect(Rect{pos.x, pos.y, CELL_SIZE, CELL_SIZE}, color_purple_4b)
+		rg_fill_rect(Rect{pos.x, pos.y, CELL_SIZE, CELL_SIZE}, COLOR4B_PURPLE)
 	} else if game.editor.mode == .Marker {
 		select_int := cast(int)game.editor.selected_marker_tile
 		select_int = util.wrap(select_int + cast(int)game.input_state.mouse_wheel_delta.y, len(Marker_Tile_Type))
@@ -89,16 +89,16 @@ update_editor :: proc() {
 			blit_sprite(.Big, get_position_from_tile_coord({7, ROWS-2}), vec2{2*PLAYER_SIZE, PLAYER_SIZE})
 		case .Ghost_Decision:
 			p := get_position_from_tile_coord({7, ROWS-2})
-			rg_fill_rect(Rect{p.x, p.y, PLAYER_SIZE, PLAYER_SIZE}, color_green_4b)
+			rg_fill_rect(Rect{p.x, p.y, PLAYER_SIZE, PLAYER_SIZE}, COLOR4B_GREEN)
 		case .Slow_Zone:
 			p := get_position_from_tile_coord({7, ROWS-2})
-			rg_fill_rect(Rect{p.x, p.y, PLAYER_SIZE, PLAYER_SIZE}, color_tortilla_4b)
+			rg_fill_rect(Rect{p.x, p.y, PLAYER_SIZE, PLAYER_SIZE}, COLOR4B_TORTILLA)
 		case .No_Up_Zone:
 			p := get_position_from_tile_coord({7, ROWS-2})
-			rg_fill_rect(Rect{p.x, p.y, PLAYER_SIZE, PLAYER_SIZE}, color_lemon_4b)
+			rg_fill_rect(Rect{p.x, p.y, PLAYER_SIZE, PLAYER_SIZE}, COLOR4B_LEMON)
 		}
 		draw_text("MARKER: ", get_position_from_tile_index(COLS*(ROWS-1)))
-		rg_fill_rect(Rect{pos.x, pos.y, CELL_SIZE, CELL_SIZE}, color_brown_4b)
+		rg_fill_rect(Rect{pos.x, pos.y, CELL_SIZE, CELL_SIZE}, COLOR4B_BROWN)
 		// Render marker rects
 		for marker, i in game.marker_map {
 			color: Color4b
@@ -106,7 +106,7 @@ update_editor :: proc() {
 			case .None:
 				continue
 			case .Player_Start:
-				color = color_yellow_4b
+				color = COLOR4B_YELLOW
 			case .Blinky_Start:
 				color = GHOST_COLORS[.Blinky]
 			case .Pinky_Start:
@@ -116,11 +116,11 @@ update_editor :: proc() {
 			case .Clyde_Start:
 				color = GHOST_COLORS[.Clyde]
 			case .Ghost_Decision:
-				color = color_green_4b
+				color = COLOR4B_GREEN
 			case .Slow_Zone:
-				color = color_tortilla_4b
+				color = COLOR4B_TORTILLA
 			case .No_Up_Zone:
-				color = color_lemon_4b
+				color = COLOR4B_LEMON
 			}
 			if util.blink_state(game.frame_counter, 60) == 0 {
 				tile_pos := get_position_from_tile_index(i)
