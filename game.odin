@@ -465,14 +465,14 @@ eng_update_render :: proc(update_info: Engine_Update) -> bool {
             draw_text("Hold  or backspace to quit", get_position_from_tile_coord({0,21}))
             south_offset := get_position_from_tile_coord({4, 21})+4 + 100 * {0, cast(i32)triangle_func(cast(f32)game.input_state.mouse_position.x, 100)}
             // South
-            blit_sprite( .Small, south_offset, vec2{15*CELL_SIZE, 32})
+            blit_sprite(.Small, south_offset, vec2{15*CELL_SIZE, 32})
             // East
-            blit_sprite( .Small, south_offset+{4,-4}, vec2{15*CELL_SIZE, 32})
+            blit_sprite(.Small, south_offset+{4,-4}, vec2{15*CELL_SIZE, 32})
             rg_palette(1, COLOR4B_GREY)
             // North
-            blit_sprite( .Small, south_offset+{0,-8}, vec2{15*CELL_SIZE, 32})
+            blit_sprite(.Small, south_offset+{0,-8}, vec2{15*CELL_SIZE, 32})
             // West
-            blit_sprite( .Small, south_offset+{-4,-4}, vec2{15*CELL_SIZE, 32})
+            blit_sprite(.Small, south_offset+{-4,-4}, vec2{15*CELL_SIZE, 32})
         }
     }
     #partial switch game.debug_mode {

@@ -160,7 +160,7 @@ Ghost_Type :: enum {
 	Clyde,
 }
 
-GHOST_FRIGHTENED_COLOR :: Color4b{0, 0, 0xff, 0xff}
+GHOST_FRIGHTENED_COLOR :: COLOR4B_BLUE
 
 GHOST_COLORS := [Ghost_Type]Color4b {
 	.Blinky = {241, 10, 0, 255},

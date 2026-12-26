@@ -7,7 +7,6 @@ import "core:os"
 import "core:time"
 import "core:slice"
 import "core:math"
-import "core:math/bits"
 import "core:mem"
 import "core:c"
 import "base:intrinsics"
@@ -324,7 +323,7 @@ main :: proc() {
         } else {
             s = 1
         }
-        sample := (i16)(s * cast(f32)bits.I16_MAX * 0.05)
+        sample := (i16)(s * cast(f32)max(i16) * 0.05)
         audio_buffer[buffer_index+0] = cast(u8)sample
         audio_buffer[buffer_index+1] = cast(u8)(sample >> 8)
         audio_buffer[buffer_index+2] = cast(u8)sample
@@ -732,8 +731,8 @@ handle_platform_command_win :: proc(command: util.Platform_Command) {
 }
 
 set_gamepad_rumble_xinput :: proc(weak, strong: f32) {
-    weak_ := (u16)(math.clamp(weak, 0.0, 1.0) * cast(f32)bits.U16_MAX)
-    strong_ := (u16)(math.clamp(strong, 0.0, 1.0) * cast(f32)bits.U16_MAX)
+    weak_ := (u16)(math.clamp(weak, 0.0, 1.0) * cast(f32)max(u16))
+    strong_ := (u16)(math.clamp(strong, 0.0, 1.0) * cast(f32)max(u16))
     win.XInputSetState(.One, &{
         wLeftMotorSpeed=weak_,
         wRightMotorSpeed=strong_,
@@ -748,10 +747,10 @@ get_gamepad_state_xinput :: proc() -> (util.Gamepad_State, bool) {
     }
     gamepad_state := util.Gamepad_State{
         axes = {
-            .LEFT_X = cast(f32)xinput_state.Gamepad.sThumbLX / cast(f32)bits.I16_MAX,
-            .LEFT_Y = -cast(f32)xinput_state.Gamepad.sThumbLY / cast(f32)bits.I16_MAX,
-            .RIGHT_X = cast(f32)xinput_state.Gamepad.sThumbRX / cast(f32)bits.I16_MAX,
-            .RIGHT_Y = -cast(f32)xinput_state.Gamepad.sThumbRY / cast(f32)bits.I16_MAX,
+            .LEFT_X = cast(f32)xinput_state.Gamepad.sThumbLX / cast(f32)max(i16),
+            .LEFT_Y = -cast(f32)xinput_state.Gamepad.sThumbLY / cast(f32)max(i16),
+            .RIGHT_X = cast(f32)xinput_state.Gamepad.sThumbRX / cast(f32)max(i16),
+            .RIGHT_Y = -cast(f32)xinput_state.Gamepad.sThumbRY / cast(f32)max(i16),
             .TRIGGER_LEFT = cast(f32)xinput_state.Gamepad.bLeftTrigger / 255.0,
             .TRIGGER_RIGHT = cast(f32)xinput_state.Gamepad.bRightTrigger / 255.0,
         }
