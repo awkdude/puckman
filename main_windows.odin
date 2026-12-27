@@ -28,7 +28,7 @@ vec2 :: util.vec2
 window_handle: win.HWND
 ixaudio2: ^xaudio2.IXAudio2
 running: bool
-global_context: runtime.Context
+global_odin_context: runtime.Context
 bitmap_handle: win.HBITMAP
 bitmap_info: win.BITMAPINFO
 memory_device_context: win.HDC
@@ -54,7 +54,7 @@ main :: proc() {
     // }}}
     context.logger = log.create_console_logger()
     context.logger.options -= {.Date}
-    global_context = context
+    global_odin_context = context
 
     // win32 setup {{{
     app_name := cast(cstring16)wide_string_literal("WINAPP")
@@ -65,7 +65,7 @@ main :: proc() {
     window_class.cbClsExtra = 0
     window_class.cbWndExtra = 0
     window_class.hInstance = program_instance
-    window_class.hIcon = nil
+    window_class.hIcon = win.LoadIconA(program_instance, nil)
     window_class.hCursor = nil
     window_class.hbrBackground = cast(win.HBRUSH)win.GetStockObject(win.WHITE_BRUSH)
     window_class.lpszMenuName = wide_string_literal("TryMenu")
@@ -287,6 +287,7 @@ main :: proc() {
         SwapIntervalEXT(1)
     }
     win.XInputEnable(true)
+    when false {
     com_result := win.CoInitializeEx(nil, .MULTITHREADED)
     if win.FAILED(com_result) {
         panic("COM failed")
@@ -315,7 +316,7 @@ main :: proc() {
     phase: f32 = 0
     for buffer_index < audio_buffer_size {
         // n: f32 = 523.0 + util.normalize_to_range(cast(f32)buffer_index, 0, cast(f32)audio_buffer_size, 0, 100)
-        n := 300.0 + math.sin(5.0 * math.TAU * (cast(f32)buffer_index / cast(f32)audio_buffer_size)) * 300
+        n := 300.0 + math.sin(5.0 * math.TAU * (cast(f32)buffer_index / cast(f32)audio_buffer_size)) * 10
         phase += 2 * math.PI * (n / 44100.0)
         s := math.sin(phase)
         if s < 0.0 {
@@ -338,10 +339,11 @@ main :: proc() {
         PlayLength=0,
         LoopBegin=0,
         LoopLength=0,
-        LoopCount=xaudio2.LOOP_INFINITE,
+        LoopCount=1, // xaudio2.LOOP_INFINITE,
     }
     assert(win.SUCCEEDED(source_voice->SubmitSourceBuffer(&xaudio_buffer)))
     assert(win.SUCCEEDED(source_voice->Start({})))
+    }
     loop: for {
         message: win.MSG
 
@@ -447,7 +449,7 @@ window_proc :: proc "stdcall" (
     lparam: win.LPARAM) -> win.LRESULT
 {
 // {{{
-    context = global_context
+    context = global_odin_context
     exit_code: win.LRESULT
     window_event: Maybe(util.Window_Event)
     switch message {

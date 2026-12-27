@@ -16,6 +16,7 @@ import "core:math/bits"
 import stbtt "vendor:stb/truetype"
 import stbi "vendor:stb/image"
 import sdl "vendor:sdl3"
+import "base:intrinsics"
 
 Sim_Tick :: int
 
@@ -41,7 +42,6 @@ MAX_FRAMEBUFFER_SCALE: i32 : 4
 
 // Struct to initialize the game
 Engine_Init :: struct #all_or_none {
-    // gl_set_proc_address=win.gl_set_proc_address,
     platform_command_proc: proc(_: util.Platform_Command),
     get_window_dpi: proc() -> i32,
     pixel_format: util.Pixel_Format
@@ -108,6 +108,7 @@ Engine_Context :: struct {
     input_buffer: [4096]u8,
     quit_input_cpu_tick: time.Tick,
     sdl_gamepad: ^sdl.Gamepad,
+    sdl_audio_stream: ^sdl.AudioStream,
 }
 
 game: ^Engine_Context
@@ -178,7 +179,7 @@ eng_init :: proc(init_info: Engine_Init) -> bool {
 
     load_tile_map()
     reset_level()
-    game.state = .Maze
+    game.state = .Maze // .Title
 
     game.paused = true
     game.lag = SIM_UPDATE_INTERVAL
@@ -213,6 +214,25 @@ eng_init :: proc(init_info: Engine_Init) -> bool {
     }
     anim_reset(&game.ghost_anim, game.last_frame_cpu_tick)
     set_freeze_type(.Ready, 2*SIM_UPDATE_HZ)
+
+    assert(sdl.Init({.AUDIO}))
+    audio_spec := sdl.AudioSpec {
+        format=.S16,
+        channels=2,
+        freq=44100,
+    }
+    game.sdl_audio_stream = sdl.OpenAudioDeviceStream(
+        sdl.AUDIO_DEVICE_DEFAULT_PLAYBACK,
+        &audio_spec,
+        audio_stream_callback,
+        nil
+    )
+    
+    log.debug(audio_spec)
+    assert(game.sdl_audio_stream != nil)
+    intrinsics.debug_trap()
+
+    sdl.ResumeAudioStreamDevice(game.sdl_audio_stream)
 
     game.text_src_offset_map = {
         'A' = {0*CELL_SIZE, 40},
@@ -687,4 +707,40 @@ draw_maze :: proc() {
         }
     }
     rg_end_multithread()
+
+}
+
+audio_stream_callback :: proc "c" (
+    userdata: rawptr,
+    stream: ^sdl.AudioStream,
+    additional_amount, total_amount: i32) 
+{
+    @(static)buf_start: i32
+    context = global_odin_context
+    // log.debugf("Additional: %v, Total: %v", additional_amount, total_amount)
+
+    // audio_buffer_size := samples_per_sec*block_align*2
+    audio_buffer := make([]u8, additional_amount, context.temp_allocator)
+    buffer_index: i32 = buf_start % additional_amount
+    phase: f32 = 0
+    i := 0
+    for buffer_index < additional_amount {
+        // n: f32 = 523.0 + util.normalize_to_range(cast(f32)buffer_index, 0, cast(f32)audio_buffer_size, 0, 100)
+        n := 300.0 + math.sin(5.0 * math.TAU * (cast(f32)buffer_index / cast(f32)additional_amount)) * 10
+        phase += 2 * math.PI * (n / 44100.0)
+        s := math.sin(phase)
+        if s < 0.0 {
+            s = -1
+        } else {
+            s = 1
+        }
+        sample := (i16)(s * cast(f32)max(i16) * 0.05)
+        audio_buffer[buffer_index+0] = cast(u8)sample
+        audio_buffer[buffer_index+1] = cast(u8)(sample >> 8)
+        audio_buffer[buffer_index+2] = cast(u8)sample
+        audio_buffer[buffer_index+3] = cast(u8)(sample >> 8)
+        buffer_index += 4
+    }
+    sdl.PutAudioStreamData(game.sdl_audio_stream, raw_data(audio_buffer), additional_amount)
+    buf_start = buffer_index
 }

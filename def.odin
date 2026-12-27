@@ -5,10 +5,8 @@ import "core:time"
 // TODO: Define big array for all sprites in game
 
 Game_State :: enum {
-    // Title screen
-    Title, 
-    // Game itself
-    Maze,
+    Title, // Title screen
+    Maze, // Game itself
     Intermission,
 }
 
